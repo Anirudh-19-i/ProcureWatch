@@ -1,0 +1,97 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId} (Firebase Auth UID)
+    // Fields:
+    //   - uid: string (required) - The user's unique ID
+    //   - email: string (required, email) - User's email
+    //   - role: string (required, enum: ['admin', 'user']) - User's role
+    //   - displayName: string (optional) - User's display name
+    //
+    // Collection: complaints
+    // Document ID: {complaintId} (Auto-generated)
+    // Fields:
+    //   - subject: string (required, min: 5, max: 200) - Report subject
+    //   - details: string (required, min: 10, max: 2000) - Detailed description
+    //   - tenderId: string (optional) - Related tender ID
+    //   - vendorId: string (optional) - Related vendor ID
+    //   - isAnonymous: bool (required) - Anonymity flag
+    //   - reporterEmail: string (optional, email) - Reporter's email if not anonymous
+    //   - status: string (required, enum: ['pending', 'reviewed', 'investigating', 'resolved']) - Status
+    //   - createdAt: timestamp (required) - Submission time
+    //   - aiAnalysis: string (optional) - AI investigation analysis
+    //   - credibilityScore: number (optional) - AI credibility score
+    //   - investigationStatus: string (optional, enum) - AI verification status
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+         (request.auth.token.email == "anirudhreddymogulla@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role']) &&
+             data.uid == request.auth.uid &&
+             data.email == request.auth.token.email &&
+             data.role in ['admin', 'user'] &&
+             (data.role == 'user' || isAdmin()); // Only allow admin to set admin role
+    }
+
+    function isValidComplaint(data) {
+      return data.keys().hasAll(['subject', 'details', 'isAnonymous', 'status', 'createdAt']) &&
+             data.subject is string && data.subject.size() >= 5 && data.subject.size() <= 200 &&
+             data.details is string && data.details.size() >= 10 && data.details.size() <= 2000 &&
+             data.isAnonymous is bool &&
+             data.status in ['pending', 'reviewed', 'investigating', 'resolved'] &&
+             data.createdAt is timestamp &&
+             (!('reporterEmail' in data) || isValidEmail(data.reporterEmail)) &&
+             (!('tenderId' in data) || data.tenderId is string) &&
+             (!('vendorId' in data) || data.vendorId is string) &&
+             (!('aiAnalysis' in data) || data.aiAnalysis is string) &&
+             (!('credibilityScore' in data) || (data.credibilityScore is number && data.credibilityScore >= 0 && data.credibilityScore <= 100)) &&
+             (!('investigationStatus' in data) || data.investigationStatus in ['verified', 'likely', 'unlikely', 'insufficient_info']);
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data) && request.resource.data.role == resource.data.role;
+      allow delete: if isAdmin();
+    }
+
+    match /complaints/{complaintId} {
+      allow read: if isAdmin();
+      allow create: if isValidComplaint(request.resource.data) && 
+                      request.resource.data.status == 'pending' &&
+                      (request.resource.data.isAnonymous == true || (isAuthenticated() && request.resource.data.reporterEmail == request.auth.token.email));
+      allow update: if isAdmin() && isValidComplaint(request.resource.data);
+      allow delete: if isAdmin();
+    }
+  }
+}

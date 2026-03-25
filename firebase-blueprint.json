@@ -1,0 +1,45 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A user of the ProcureWatch platform.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The unique identifier for the user." },
+        "email": { "type": "string", "format": "email", "description": "The user's email address." },
+        "role": { "type": "string", "enum": ["admin", "user"], "description": "The user's role (admin or user)." },
+        "displayName": { "type": "string", "description": "The user's display name." }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Complaint": {
+      "title": "Complaint",
+      "description": "A report of suspicious activity related to a tender or vendor.",
+      "type": "object",
+      "properties": {
+        "subject": { "type": "string", "description": "The subject of the report." },
+        "details": { "type": "string", "description": "Detailed description of the suspicious activity." },
+        "tenderId": { "type": "string", "description": "Optional ID of the related tender." },
+        "vendorId": { "type": "string", "description": "Optional ID of the related vendor." },
+        "isAnonymous": { "type": "boolean", "description": "Whether the reporter chose to remain anonymous." },
+        "reporterEmail": { "type": "string", "format": "email", "description": "Email of the reporter (if not anonymous)." },
+        "status": { "type": "string", "enum": ["pending", "reviewed", "investigating", "resolved"], "description": "The current status of the complaint." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the complaint was submitted." },
+        "aiAnalysis": { "type": "string", "description": "AI-generated investigation analysis." },
+        "credibilityScore": { "type": "number", "description": "A score from 0 to 100 indicating report credibility." },
+        "investigationStatus": { "type": "string", "enum": ["verified", "likely", "unlikely", "insufficient_info"], "description": "AI's preliminary verification status." }
+      },
+      "required": ["subject", "details", "isAnonymous", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile documents."
+    },
+    "/complaints/{complaintId}": {
+      "schema": "Complaint",
+      "description": "Submitted complaints collection."
+    }
+  }
+}
